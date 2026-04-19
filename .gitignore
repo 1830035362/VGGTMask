@@ -153,3 +153,6 @@ input_images_*/
 
 #training logs
 training/logs/
+
+#model checkpoints
+checkpoints/
