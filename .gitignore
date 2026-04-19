@@ -150,6 +150,7 @@ skyseg.onnx
 
 # image files
 input_images_*/
+examples/
 
 #training logs
 training/logs/
