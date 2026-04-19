@@ -75,8 +75,12 @@ class Block(nn.Module):
         self.sample_drop_ratio = drop_path
 
     def forward(self, x: Tensor, pos=None) -> Tensor:
+    # TODO
+    # def forward(self, x: Tensor, pos=None, attn_mask=None) -> Tensor:
         def attn_residual_func(x: Tensor, pos=None) -> Tensor:
             return self.ls1(self.attn(self.norm1(x), pos=pos))
+            # TODO
+            #return self.ls1(self.attn(self.norm1(x), pos=pos, attn_mask=attn_mask))
 
         def ffn_residual_func(x: Tensor) -> Tensor:
             return self.ls2(self.mlp(self.norm2(x)))
@@ -86,14 +90,25 @@ class Block(nn.Module):
             x = drop_add_residual_stochastic_depth(
                 x, pos=pos, residual_func=attn_residual_func, sample_drop_ratio=self.sample_drop_ratio
             )
+            # TODO
+            # x = drop_add_residual_stochastic_depth(
+            #     x, pos=pos, residual_func=lambda x, pos=None: attn_residual_func(x, pos, attn_mask),
+            #     sample_drop_ratio=self.sample_drop_ratio
+            # )
+
+
             x = drop_add_residual_stochastic_depth(
                 x, residual_func=ffn_residual_func, sample_drop_ratio=self.sample_drop_ratio
             )
         elif self.training and self.sample_drop_ratio > 0.0:
             x = x + self.drop_path1(attn_residual_func(x, pos=pos))
+            # TODO
+            # x = x + self.drop_path1(attn_residual_func(x, pos=pos, attn_mask=attn_mask))
             x = x + self.drop_path1(ffn_residual_func(x))  # FIXME: drop_path2
         else:
             x = x + attn_residual_func(x, pos=pos)
+            # TODO
+            # x = x + attn_residual_func(x, pos=pos, attn_mask=attn_mask)
             x = x + ffn_residual_func(x)
         return x
 

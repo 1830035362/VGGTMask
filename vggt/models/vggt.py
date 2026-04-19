@@ -31,6 +31,7 @@ class VGGT(nn.Module, PyTorchModelHubMixin):
         Forward pass of the VGGT model.
 
         Args:
+            TODO: add mask
             images (torch.Tensor): Input images with shape [S, 3, H, W] or [B, S, 3, H, W], in range [0, 1].
                 B: batch size, S: sequence length, 3: RGB channels, H: height, W: width
             query_points (torch.Tensor, optional): Query points for tracking, in pixel coordinates.

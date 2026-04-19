@@ -32,35 +32,35 @@ SEEN_CATEGORIES = [
     "broccoli",
     "cake",
     "car",
-    "carrot",
-    "cellphone",
-    "chair",
-    "cup",
-    "donut",
-    "hairdryer",
-    "handbag",
-    "hydrant",
-    "keyboard",
-    "laptop",
-    "microwave",
-    "motorcycle",
-    "mouse",
-    "orange",
-    "parkingmeter",
-    "pizza",
-    "plant",
-    "stopsign",
-    "teddybear",
-    "toaster",
-    "toilet",
-    "toybus",
-    "toyplane",
-    "toytrain",
-    "toytruck",
-    "tv",
-    "umbrella",
-    "vase",
-    "wineglass",
+    # "carrot",
+    # "cellphone",
+    # "chair",
+    # "cup",
+    # "donut",
+    # "hairdryer",
+    # "handbag",
+    # "hydrant",
+    # "keyboard",
+    # "laptop",
+    # "microwave",
+    # "motorcycle",
+    # "mouse",
+    # "orange",
+    # "parkingmeter",
+    # "pizza",
+    # "plant",
+    # "stopsign",
+    # "teddybear",
+    # "toaster",
+    # "toilet",
+    # "toybus",
+    # "toyplane",
+    # "toytrain",
+    # "toytruck",
+    # "tv",
+    # "umbrella",
+    # "vase",
+    # "wineglass",
 ]
 
 
@@ -71,9 +71,12 @@ class Co3dDataset(BaseDataset):
         split: str = "train",
         CO3D_DIR: str = None,
         CO3D_ANNOTATION_DIR: str = None,
-        min_num_images: int = 24,
-        len_train: int = 100000,
-        len_test: int = 10000,
+        # min_num_images: int = 24,
+        min_num_images: int = 2,
+        # len_train: int = 100000,
+        len_train: int = 1000,
+        # len_test: int = 10000,
+        len_test: int = 100,
     ):
         """
         Initialize the Co3dDataset.
@@ -196,6 +199,26 @@ class Co3dDataset(BaseDataset):
         annos = [metadata[i] for i in ids]
 
         target_image_shape = self.get_target_shape(aspect_ratio)
+
+                # 收集所有需要的文件路径
+        required_paths = []
+        for anno in annos:
+            filepath = anno["filepath"]
+            image_path = osp.join(self.CO3D_DIR, filepath)
+            required_paths.append(image_path)
+            if self.load_depth:
+                depth_path = image_path.replace("/images", "/depths") + ".geometric.png"
+                required_paths.append(depth_path)
+                mvs_mask_path = image_path.replace("/images", "/depth_masks").replace(".jpg", ".png")
+                required_paths.append(mvs_mask_path)
+
+        # 检查所有路径是否存在，如果有不存在的，跳过这个batch
+        for path in required_paths:
+            if not osp.exists(path):
+                print(f"[Data Warning] Required file not found: {path}. Skipping this batch.")
+                logging.warning(f"File not found: {path}, skipping this batch.")
+                return None
+
 
         images = []
         depths = []

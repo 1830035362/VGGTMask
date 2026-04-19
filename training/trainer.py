@@ -464,6 +464,9 @@ class Trainer:
                 batch = self._process_batch(batch)
             batch = copy_data_to_device(batch, self.device, non_blocking=True)
 
+            # TODO: DEBUG
+            print(f"DEBUG: Validation - batch['images'].shape: {batch['images'].shape}")
+
             amp_type = self.optim_conf.amp.amp_dtype
             assert amp_type in ["bfloat16", "float16"], f"Invalid Amp type: {amp_type}"
             if amp_type == "bfloat16":
@@ -547,6 +550,11 @@ class Trainer:
             if data_iter > limit_train_batches:
                 break
             
+            # TODO: MODIFIED Skip empty batches
+            if batch["images"].shape[0] == 0:
+                print(f"DEBUG: Skipping empty batch at data_iter {data_iter}")
+                continue
+            
             # measure data loading time
             data_time.update(time.time() - end)
             data_times.append(data_time.val)
@@ -558,6 +566,7 @@ class Trainer:
             batch = copy_data_to_device(batch, self.device, non_blocking=True)
 
             accum_steps = self.accum_steps
+            print(f"[DEBUG] accum_steps: {accum_steps}")
 
             if accum_steps==1:
                 chunked_batches = [batch]
@@ -650,6 +659,7 @@ class Trainer:
             optim.zero_grad(set_to_none=True)
 
         accum_steps = len(chunked_batches)
+        print(f"[DEBUG] chunked_batches length: {len(chunked_batches)}, shapes: {[cb['images'].shape for cb in chunked_batches]}")
 
         amp_type = self.optim_conf.amp.amp_dtype
         assert amp_type in ["bfloat16", "float16"], f"Invalid Amp type: {amp_type}"
@@ -714,6 +724,7 @@ class Trainer:
         return batch
 
     def _process_batch(self, batch: Mapping):      
+        print(f"[DEBUG] _process_batch input batch['images'].shape: {batch['images'].shape}")
         if self.data_conf.train.common_config.repeat_batch:
             batch = self._apply_batch_repetition(batch)
         
@@ -733,6 +744,7 @@ class Trainer:
         batch["world_points"] = normalized_world_points
         batch["depths"] = normalized_depths
 
+        print(f"[DEBUG] _process_batch output batch['images'].shape: {batch['images'].shape}")
         return batch
 
     def _step(self, batch, model: nn.Module, phase: str, loss_meters: dict):
@@ -743,6 +755,7 @@ class Trainer:
             A dictionary containing the computed losses.
         """
         # Forward pass
+        print(f"DEBUG: batch['images'].shape: {batch['images'].shape}")
         y_hat = model(images=batch["images"])
         
         # Loss computation

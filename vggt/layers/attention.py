@@ -15,7 +15,10 @@ from torch import Tensor
 from torch import nn
 import torch.nn.functional as F
 
+
+
 XFORMERS_AVAILABLE = False
+
 
 
 class Attention(nn.Module):
@@ -46,11 +49,15 @@ class Attention(nn.Module):
         self.proj = nn.Linear(dim, dim, bias=proj_bias)
         self.proj_drop = nn.Dropout(proj_drop)
         self.rope = rope
-
+    #TODO: add attn_mask to forward
     def forward(self, x: Tensor, pos=None) -> Tensor:
+    # TODO
+    # def forward(self, x: Tensor, pos=None, attn_mask=None) -> Tensor:
         B, N, C = x.shape
+        # print(f"DEBUG: Attention forward - x.shape: {x.shape}, B: {B}, N: {N}, C: {C}")
         qkv = self.qkv(x).reshape(B, N, 3, self.num_heads, self.head_dim).permute(2, 0, 3, 1, 4)
         q, k, v = qkv.unbind(0)
+        # print(f"DEBUG: After unbind - q.shape: {q.shape}, k.shape: {k.shape}, v.shape: {v.shape}")
         q, k = self.q_norm(q), self.k_norm(k)
 
         if self.rope is not None:
@@ -58,10 +65,20 @@ class Attention(nn.Module):
             k = self.rope(k, pos)
 
         if self.fused_attn:
+            # print(f"DEBUG: Before scaled_dot_product_attention - q.shape: {q.shape}, k.shape: {k.shape}, v.shape: {v.shape}")
             x = F.scaled_dot_product_attention(q, k, v, dropout_p=self.attn_drop.p if self.training else 0.0)
+            # TODO
+            # x = F.scaled_dot_product_attention(
+            #     q, k, v,
+            #     attn_mask=attn_mask,
+            #     dropout_p=self.attn_drop.p if self.training else 0.0
+            # )
         else:
             q = q * self.scale
             attn = q @ k.transpose(-2, -1)
+            # TODO
+            # if attn_mask is not None:
+            #     attn = attn.masked_fill(~attn_mask, float('-inf'))
             attn = attn.softmax(dim=-1)
             attn = self.attn_drop(attn)
             x = attn @ v

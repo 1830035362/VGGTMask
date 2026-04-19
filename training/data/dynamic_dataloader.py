@@ -55,7 +55,8 @@ class DynamicTorchDataset(ABC):
             raise ValueError(f"image_num_range must be [min, max] with 1 <= min <= max, got {self.image_num_range}")
 
         # Create samplers
-        self.sampler = DynamicDistributedSampler(self.dataset, seed=seed, shuffle=shuffle)
+        self.sampler = DynamicDistributedSampler(self.dataset, seed=seed, shuffle=shuffle, drop_last=self.drop_last)
+        # TODO: MODIFIED: self.sampler = DynamicDistributedSampler(self.dataset, seed=seed, shuffle=shuffle)
         self.batch_sampler = DynamicBatchSampler(
             self.sampler,
             self.aspect_ratio_range,
@@ -186,6 +187,7 @@ class DynamicBatchSampler(Sampler):
                 if not current_batch:
                     break  # No more data to yield
 
+                print(f"[DEBUG] DynamicBatchSampler yielding batch with {len(current_batch)} samples")
                 yield current_batch
 
             except StopIteration:

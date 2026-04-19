@@ -21,6 +21,43 @@ logger = logging.getLogger(__name__)
 _RESNET_MEAN = [0.485, 0.456, 0.406]
 _RESNET_STD = [0.229, 0.224, 0.225]
 
+import numpy as np      # for masks_to_patch_instance_ids
+
+def masks_to_patch_instance_ids(video_segments, H, W, patch_size):
+    S = len(video_segments)
+    H_patch, W_patch = H // patch_size, W // patch_size
+    instance_ids = np.zeros((S, H_patch, W_patch), dtype=np.int32) - 1  # -1 表示无实例
+
+    for frame_idx, obj_dict in video_segments.items():
+        for obj_id, mask in obj_dict.items():
+            # mask: (H, W), bool
+            mask_patch = mask.reshape(H_patch, patch_size, W_patch, patch_size).any(axis=(1,3))
+            instance_ids[frame_idx][mask_patch] = obj_id
+    return instance_ids  # (S, H_patch, W_patch)
+
+def build_attn_mask_from_video_segments(video_segments, H, W, patch_size, B=1):
+    """
+    从 video_segments 生成 attn_mask。
+    - video_segments: {frame_idx: {obj_id: mask (H, W, bool)}}
+    - 返回: attn_mask, 形状 [B, S*P, S*P]，bool 张量
+    """
+    S = len(video_segments)
+    H_patch, W_patch = H // patch_size, W // patch_size
+    P = H_patch * W_patch
+    
+    # 获取实例 ID [S, H_patch, W_patch]
+    instance_ids = masks_to_patch_instance_ids(video_segments, H, W, patch_size)
+    
+    # 展平为 [S, P]
+    instance_ids_flat = instance_ids.reshape(S, P)
+    
+    # 构建 attn_mask: [S, P, S, P] -> [S*P, S*P]
+    attn_mask = (instance_ids_flat[:, None, :] == instance_ids_flat[None, :, :])  # [S, S, P, P]
+    attn_mask = attn_mask.reshape(S*P, S*P)
+    
+    # 扩展到 batch: [B, S*P, S*P]
+    attn_mask = attn_mask.unsqueeze(0).expand(B, -1, -1)
+    return attn_mask.to(torch.bool)
 
 class Aggregator(nn.Module):
     """
@@ -181,7 +218,9 @@ class Aggregator(nn.Module):
             if hasattr(self.patch_embed, "mask_token"):
                 self.patch_embed.mask_token.requires_grad_(False)
 
+# TODO: add attn_mask
     def forward(self, images: torch.Tensor) -> Tuple[List[torch.Tensor], int]:
+    # def forward(self, images: torch.Tensor, video_segments: dict = None) -> Tuple[List[torch.Tensor], int]:
         """
         Args:
             images (torch.Tensor): Input images with shape [B, S, 3, H, W], in range [0, 1].
@@ -202,6 +241,7 @@ class Aggregator(nn.Module):
 
         # Reshape to [B*S, C, H, W] for patch embedding
         images = images.view(B * S, C_in, H, W)
+        print(f"DEBUG: aggregator forward - images.shape after view: {images.shape}")
         patch_tokens = self.patch_embed(images)
 
         if isinstance(patch_tokens, dict):
@@ -230,6 +270,10 @@ class Aggregator(nn.Module):
         # update P because we added special tokens
         _, P, C = tokens.shape
 
+        # attn_mask = None
+        # if video_segments is not None:
+        #     attn_mask = build_attn_mask_from_video_segments(video_segments, H, W, self.patch_size, B)
+        
         frame_idx = 0
         global_idx = 0
         output_list = []
@@ -243,6 +287,8 @@ class Aggregator(nn.Module):
                 elif attn_type == "global":
                     tokens, global_idx, global_intermediates = self._process_global_attention(
                         tokens, B, S, P, C, global_idx, pos=pos
+                        # TODO
+                        # tokens, B, S, P, C, global_idx, pos=pos, attn_mask=attn_mask
                     )
                 else:
                     raise ValueError(f"Unknown attention type: {attn_type}")
@@ -282,6 +328,7 @@ class Aggregator(nn.Module):
         return tokens, frame_idx, intermediates
 
     def _process_global_attention(self, tokens, B, S, P, C, global_idx, pos=None):
+    # def _process_global_attention(self, tokens, B, S, P, C, global_idx, pos=None, attn_mask=None):
         """
         Process global attention blocks. We keep tokens in shape (B, S*P, C).
         """
@@ -297,8 +344,12 @@ class Aggregator(nn.Module):
         for _ in range(self.aa_block_size):
             if self.training:
                 tokens = checkpoint(self.global_blocks[global_idx], tokens, pos, use_reentrant=self.use_reentrant)
+                # TODO
+                # tokens = checkpoint(self.global_blocks[global_idx], tokens, pos, attn_mask, use_reentrant=self.use_reentrant)
             else:
                 tokens = self.global_blocks[global_idx](tokens, pos=pos)
+                # TODO
+                # tokens = self.global_blocks[global_idx](tokens, pos=pos, attn_mask=attn_mask)
             global_idx += 1
             intermediates.append(tokens.view(B, S, P, C))
 

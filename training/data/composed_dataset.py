@@ -181,6 +181,7 @@ class ComposedDataset(Dataset, ABC):
             sample["track_vis_mask"] = track_vis_mask
             sample["track_positive_mask"] = track_positive_mask
 
+        # print(f"[DEBUG] ComposedDataset __getitem__ returning sample with images.shape: {sample['images'].shape}")
         return sample
 
 
